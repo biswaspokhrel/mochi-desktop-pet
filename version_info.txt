@@ -1,0 +1,11 @@
+VSVersionInfo(
+  ffi=FixedFileInfo(filevers=(1, 0, 0, 0), prodvers=(1, 0, 0, 0)),
+  kids=[
+    StringFileInfo([StringTable('040904B0', [
+      StringStruct('CompanyName', 'Biswas Pokhrel'),
+      StringStruct('FileDescription', 'Mochi'),
+      StringStruct('InternalName', 'Mochi'),
+      StringStruct('OriginalFilename', 'Mochi.exe'),
+      StringStruct('ProductName', 'Mochi')])]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ])
