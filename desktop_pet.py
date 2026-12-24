@@ -35,6 +35,8 @@ BW, BH = 140, 130          # size the pet is drawn at
 SIZES = {"Tiny": 0.45, "Small": 0.6, "Medium": 0.8}
 W, H = 84, 78              # size on screen, changed by the Size menu
 NOISE_EVERY = (180, 480)   # seconds between random noises (min, max)
+CHASE_EVERY = 60           # seconds between chases (never in Focus mode)
+TOYS = ["butterfly", "flower", "fish", "cookie"]
 TALK_EVERY = (240, 600)    # seconds between sweet messages (min, max)
 SWEET = [
     "You're doing great. I'm proud of you!",
@@ -280,14 +282,24 @@ def paint_toy(p, kind, frame):
             p.drawEllipse(QRectF(20 + (side - 1) * flap * 0.4, 21, flap * 0.8, 11))
         p.setPen(QPen(ink, 3, Qt.SolidLine, Qt.RoundCap))
         p.drawLine(QPointF(20, 11), QPointF(20, 30))
-    elif kind == "yarn":
-        p.setPen(QPen(QColor("#b03a5b"), 2))
-        p.setBrush(QColor("#ff6f91"))
-        p.drawEllipse(QRectF(8, 8, 24, 24))
+    elif kind == "flower":
         p.translate(20, 20)
-        p.rotate(frame * 8)
-        for offset in (-6, 0, 6):
-            p.drawLine(QPointF(-9, offset - 3), QPointF(9, offset + 3))
+        p.rotate(math.sin(frame / 8) * 20)
+        p.setPen(QPen(QColor("#d9578a"), 1.5))
+        p.setBrush(QColor("#ff9fc4"))
+        for _ in range(5):
+            p.drawEllipse(QRectF(-6, -17, 12, 15))
+            p.rotate(72)
+        p.setBrush(QColor("#ffd84d"))
+        p.drawEllipse(QPointF(0, 0), 6, 6)
+    elif kind == "cookie":
+        p.setPen(QPen(QColor("#8a5a2b"), 2))
+        p.setBrush(QColor("#e8b86d"))
+        p.drawEllipse(QRectF(6, 6, 28, 28))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#5c3317"))
+        for x, y in ((14, 15), (25, 13), (20, 23), (28, 24), (13, 26)):
+            p.drawEllipse(QPointF(x, y), 2.5, 2.5)
     else:   # fish
         p.setPen(QPen(ink, 2))
         p.setBrush(QColor("#7fd1c7"))
@@ -372,6 +384,7 @@ class Pet(QWidget):
         self.toy = Toy()
         self.toy_pos = [0.0, 0.0]
         self.next_talk = time.time() + random.uniform(*TALK_EVERY)
+        self.next_chase = time.time() + CHASE_EVERY
         self.mood, self.facing, self.frame = "idle", 1, 0
         self.state_until = time.time() + 3
         self.look = (0.0, 0.0)
@@ -492,6 +505,15 @@ class Pet(QWidget):
             hop = abs((self.frame % 20) - 10) if self.current else 0
             self.move(int(self.x_pos), int(self.y_pos - hop))
 
+        if now >= self.next_chase:
+            # if it is busy or away from the sides, try again on a later tick
+            near = min(abs(self.x_pos - self.edge_x(1)), abs(self.x_pos - self.edge_x(-1)))
+            if quiet:
+                self.next_chase = now + CHASE_EVERY
+            elif not self.current and self.drag is None and near <= 75:
+                self.next_chase = now + CHASE_EVERY
+                self.side = 1 if self.x_pos > self.area().center().x() - W / 2 else -1
+                self.start_chase()   # wakes it up if it was napping
         if self.mood != "chase":
             self.toy.hide()
         if now > self.next_noise:
@@ -524,7 +546,7 @@ class Pet(QWidget):
 
     def start_chase(self, kind=None):
         self.path = []
-        self.toy.kind = kind or random.choice(["butterfly", "butterfly", "yarn", "fish"])
+        self.toy.kind = kind or random.choice([t for t in TOYS if t != self.toy.kind])
         self.toy_pos = list(self.side_spot())
         self.move_toy()
         self.toy.show()
@@ -543,7 +565,8 @@ class Pet(QWidget):
         self.toy.update()
 
     def catch_toy(self):
-        words = {"butterfly": "Boop! Hello, butterfly.", "yarn": "My yarn! Mine!", "fish": "Fishy! Nom nom."}
+        words = {"butterfly": "Boop! Hello, butterfly.", "flower": "A flower! It's for you.",
+                 "fish": "Fishy! Nom nom.", "cookie": "Cookie! Crunch crunch."}
         self.toy.hide()
         self.mood, self.state_until = "happy", time.time() + 3
         if not self.data["focus"]:
@@ -568,15 +591,12 @@ class Pet(QWidget):
             self.side = 1 if self.x_pos > self.area().center().x() - W / 2 else -1
             self.mood, self.path, self.state_until = "walk", [self.side_spot()], now + 40
             return
-        moods = ["walk", "idle", "sleep", "groom", "yawn", "chase", "run"]
-        mood = random.choices(moods, [18, 24, 18, 12, 8, 14, 4])[0]
+        moods = ["walk", "idle", "sleep", "groom", "yawn", "run"]
+        mood = random.choices(moods, [18, 24, 18, 12, 8, 4])[0]
         if previous == "yawn":
             mood = "sleep"
         if min(self.data["fullness"], self.data["happiness"]) < 25 and mood != "walk":
             mood = "sad"
-        if mood == "chase":
-            self.start_chase()
-            return
         lasts = random.uniform(5, 12)
         if mood == "walk":
             self.path, lasts = [self.side_spot()], 40

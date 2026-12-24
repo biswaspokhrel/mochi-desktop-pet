@@ -7,7 +7,7 @@ A tiny kitten that lives at the edges of your screen. It naps, chases butterflie
 ## Features
 
 - Stays at the left and right edges, out of your way
-- Chases butterflies, yarn and fish
+- Chases butterflies, flowers, fish and cookies once a minute
 - Meows, purrs, snores and sends sweet messages
 - Reminders to drink water, stretch and study, with snooze
 - Feed it, pat it and play with it
