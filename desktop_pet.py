@@ -15,7 +15,11 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import traceback
+import hashlib
+import urllib.request
 import wave
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -30,6 +34,8 @@ from PySide6.QtWidgets import (QApplication, QHBoxLayout, QInputDialog, QLabel, 
                                QPushButton, QSystemTrayIcon, QVBoxLayout, QWidget)
 
 NAME = "Mochi"
+VERSION = "dev"   # the GitHub build replaces this with the release number
+REPO = "biswaspokhrel/mochi-desktop-pet"
 DATA_FILE = Path.home() / ".desktop_pet.json"
 BW, BH = 140, 130          # size the pet is drawn at
 SIZES = {"Tiny": 0.45, "Small": 0.6, "Medium": 0.8}
@@ -377,6 +383,7 @@ class Pet(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
+        self.updater = None      # only the downloaded .exe updates itself
         self.data = load()
         self.apply_size()
         self.side = 1            # 1 = right edge, -1 = left edge
@@ -732,6 +739,9 @@ class Pet(QWidget):
         auto.setCheckable(True)
         auto.setChecked(autostart_enabled())
         auto.toggled.connect(set_autostart)
+        if self.updater:
+            menu.addAction(f"Check for updates ({VERSION})").triggered.connect(
+                lambda _=False: self.updater.check(asked=True))
         menu.addSeparator()
         menu.addAction("Quit").triggered.connect(QApplication.quit)
 
@@ -831,6 +841,55 @@ class Pet(QWidget):
                 self.noise("purr")
 
 
+LOG_FILE = Path.home() / "mochi.log"
+
+
+def log(message):
+    """Keep a short diary, so startup problems can be traced."""
+    try:
+        old = LOG_FILE.exists() and LOG_FILE.stat().st_size > 100_000
+        with LOG_FILE.open("w" if old else "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {message}\n")
+    except OSError:
+        pass
+
+
+def log_crash(kind, value, trace):
+    log("ERROR " + "".join(traceback.format_exception(kind, value, trace)))
+
+
+_instance_lock = None
+
+
+def already_running():
+    global _instance_lock
+    if sys.platform == "win32":
+        # Windows frees this by itself after a shutdown or crash, unlike a lock file.
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        _instance_lock = kernel32.CreateMutexW(None, False, "MochiDesktopPet")
+        if ctypes.get_last_error() != 183:   # 183 = ERROR_ALREADY_EXISTS
+            return False
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle(_instance_lock)
+        return True
+    _instance_lock = QLockFile(str(Path.home() / ".desktop_pet.lock"))
+    return not _instance_lock.tryLock(100)
+
+
+def allow_in_startup_apps():
+    """Undo a 'Disabled' choice saved by Task Manager, when the user turns auto-start on."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run",
+                            0, winreg.KEY_SET_VALUE) as key:
+            winreg.DeleteValue(key, "DesktopPet")
+    except FileNotFoundError:
+        pass
+
+
 def set_autostart(enable):
     exe = Path(sys.executable)
     frozen = getattr(sys, "frozen", False)   # True inside Mochi.exe
@@ -844,6 +903,7 @@ def set_autostart(enable):
                             r"Software\Microsoft\Windows\CurrentVersion\Run",
                             0, winreg.KEY_SET_VALUE) as key:
             if enable:
+                allow_in_startup_apps()
                 winreg.SetValueEx(key, "DesktopPet", 0, winreg.REG_SZ, f'"{exe}"' if frozen else f'"{exe}" "{script}"')
             else:
                 try:
@@ -865,6 +925,7 @@ def set_autostart(enable):
             path.write_text(content, encoding="utf-8")
         elif path.exists():
             path.unlink()
+    log("Autostart is ON." if enable else "Autostart is OFF.")
     print("Autostart is ON." if enable else "Autostart is OFF.")
 
 
@@ -881,6 +942,132 @@ def autostart_enabled():
     if sys.platform == "darwin":
         return (Path.home() / "Library/LaunchAgents/local.desktoppet.plist").exists()
     return (Path.home() / ".config/autostart/desktop-pet.desktop").exists()
+
+
+def version_tuple(text):
+    return tuple(int(part) for part in text.lstrip("v").split("."))
+
+
+def latest_release():
+    """Return (version, download url, sha256) of the newest release."""
+    request = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
+                                     headers={"User-Agent": "Mochi"})
+    with urllib.request.urlopen(request, timeout=15) as response:
+        release = json.load(response)
+    for asset in release["assets"]:
+        if asset["name"] == "Mochi.exe":
+            digest = asset.get("digest") or ""
+            return release["tag_name"], asset["browser_download_url"], digest.removeprefix("sha256:")
+    raise ValueError("The latest release has no Mochi.exe")
+
+
+def download(url, digest, target):
+    """Save the new app, and refuse it if it does not match GitHub's fingerprint."""
+    request = urllib.request.Request(url, headers={"User-Agent": "Mochi"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        data = response.read()
+    if not digest or hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("The download is incomplete or does not match")
+    target.write_bytes(data)
+
+
+def swap_in(new, current):
+    """Windows lets a running .exe be renamed, so move it aside and put the new one there."""
+    old = current.with_name(current.stem + ".old.exe")
+    old.unlink(missing_ok=True)
+    current.rename(old)
+    try:
+        new.rename(current)
+    except OSError:
+        old.rename(current)   # put everything back
+        raise
+
+
+def start_copy(exe, argument):
+    # tells the packaged app to unpack afresh instead of reusing this copy's files
+    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+    return subprocess.Popen([str(exe), argument], env=env)
+
+
+def remove_old_version():
+    current = Path(sys.executable)
+    try:
+        current.with_name(current.stem + ".old.exe").unlink(missing_ok=True)
+    except OSError:
+        pass   # still closing; it is removed next time
+
+
+class Updater:
+    """Looks for new releases without freezing the pet."""
+
+    def __init__(self, pet):
+        self.pet = pet
+        self.result = None
+        self.busy = False
+        self.asked = False
+        self.timer = QTimer(pet)
+        self.timer.timeout.connect(self.collect)
+        self.timer.start(500)
+
+    def run(self, kind, job):
+        def work():
+            try:
+                self.result = (kind, job(), None)
+            except Exception as e:
+                self.result = (kind, None, e)
+        self.busy = True
+        threading.Thread(target=work, daemon=True).start()
+
+    def check(self, asked=False):
+        if not self.busy:
+            self.asked = asked
+            self.run("check", latest_release)
+
+    def collect(self):
+        if not self.result:
+            return
+        (kind, value, error), self.result = self.result, None
+        self.busy = False
+        if error:
+            log(f"Update {kind} failed: {error}")
+            if kind == "install" or self.asked:
+                QMessageBox.warning(None, NAME, "Could not update. You can download it from\n"
+                                    f"https://github.com/{REPO}/releases/latest")
+        elif kind == "check":
+            tag, url, digest = value
+            if version_tuple(tag) <= version_tuple(VERSION):
+                if self.asked:
+                    self.pet.say("I'm up to date!")
+                return
+            answer = QMessageBox.question(None, NAME, f"{NAME} {tag} is available. Update now?")
+            if answer == QMessageBox.Yes:
+                self.pet.say("Downloading my new version...", 60)
+                current = Path(sys.executable)
+                new = current.with_name(current.stem + ".new.exe")
+
+                def install():
+                    download(url, digest, new)
+                    swap_in(new, current)
+
+                self.run("install", install)
+        else:
+            self.pet.save()
+            log("Updated. Restarting.")
+            start_copy(sys.executable, "--after-update")
+            QApplication.quit()
+
+
+def test_update():
+    """Used by the Windows build: replace the running app with a copy and start that."""
+    try:
+        current = Path(sys.executable)
+        new = current.with_name(current.stem + ".new.exe")
+        shutil.copy(current, new)
+        swap_in(new, current)
+        return start_copy(current, "--self-test").wait(timeout=120)
+    except Exception as e:
+        log(f"Update test failed: {e}")
+        return 1
 
 
 def self_test():
@@ -904,14 +1091,26 @@ def self_test():
 def main():
     if "--self-test" in sys.argv:
         sys.exit(self_test())
+    if "--test-update" in sys.argv:
+        sys.exit(test_update())
     if "--install" in sys.argv or "--uninstall" in sys.argv:
         set_autostart("--install" in sys.argv)
         return
+    sys.excepthook = log_crash
+    log(f"Starting from {sys.executable}")
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
 
-    lock = QLockFile(str(Path.home() / ".desktop_pet.lock"))
-    if not lock.tryLock(100):
+    if "--after-update" in sys.argv:   # give the old version time to close
+        for _ in range(60):
+            if not already_running():
+                break
+            time.sleep(0.5)
+        else:
+            log("The old version did not close.")
+            return
+    elif already_running():
+        log("Already running, so this copy closed.")
         print(f"{NAME} is already running.")
         return
 
@@ -925,7 +1124,17 @@ def main():
         pet.data["asked_autostart"] = True
         pet.save()
 
-    icon = QPixmap(BW, BH)
+    log("Mochi is on screen.")
+
+    if getattr(sys, "frozen", False) and VERSION != "dev":
+        remove_old_version()
+        pet.updater = Updater(pet)
+        QTimer.singleShot(10_000, pet.updater.check)
+        daily = QTimer(pet)
+        daily.timeout.connect(lambda: pet.updater.check())
+        daily.start(24 * 60 * 60 * 1000)
+
+    icon(BW, BH)
     icon.fill(Qt.transparent)
     painter = QPainter(icon)
     paint_pet(painter, "idle", 1, 50)

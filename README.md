@@ -30,6 +30,10 @@ To uninstall, right-click Mochi, untick **Start when I log in**, choose **Quit**
 
 Install [Python 3.10 or newer](https://www.python.org/downloads/) with **Add python.exe to PATH** ticked, click **Code > Download ZIP**, extract it, and double-click `install.bat`. Use `start.bat` to start it again and `uninstall.bat` to turn auto-start off.
 
+## Updates
+
+The downloaded `Mochi.exe` checks GitHub for a new release at startup and once a day. Choose **Yes** to download it and restart, or use **Check for updates** in the menu. Settings are kept. Versions before 1.3.0 need one manual update.
+
 ## How to use
 
 | Action | What happens |
@@ -48,6 +52,10 @@ Choose **Add reminder...** in the menu, then enter:
 - a number such as `30` to repeat every 30 minutes.
 
 Settings are saved in `.desktop_pet.json` in your user folder.
+
+## If it does not start at login
+
+Open `mochi.log` in your user folder. A new `Starting from` line after you sign in means Windows did launch Mochi. No new line means it did not: check **Task Manager > Startup apps**.
 
 ## Customise
 

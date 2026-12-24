@@ -18,12 +18,36 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt pyinstaller
+      - name: Stamp the version number
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $code = Get-Content desktop_pet.py -Raw -Encoding utf8
+          $code = $code.Replace('VERSION = "dev"', 'VERSION = "${{ github.ref_name }}"')
+          Set-Content desktop_pet.py $code -Encoding utf8NoBOM
       - run: pyinstaller --onefile --windowed --name Mochi desktop_pet.py
       - name: Check that the app starts
         shell: pwsh
         run: |
           $p = Start-Process dist\Mochi.exe -ArgumentList "--self-test" -Wait -PassThru
           if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Check that auto-start launches the app
+        shell: pwsh
+        run: |
+          Start-Process dist\Mochi.exe -ArgumentList "--install" -Wait
+          $saved = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").DesktopPet
+          Write-Host "Saved entry: $saved"
+          $exe = $saved.Trim('"')
+          if ($exe -ne (Resolve-Path dist\Mochi.exe).Path) { throw "Wrong path saved" }
+          $p = Start-Process $exe -ArgumentList "--self-test" -WorkingDirectory C:\Windows\System32 -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "App did not start" }
+          Start-Process $exe -ArgumentList "--uninstall" -Wait
+      - name: Check that the app can replace itself
+        shell: pwsh
+        run: |
+          Copy-Item dist\Mochi.exe "$env:RUNNER_TEMP\Mochi.exe"
+          $p = Start-Process "$env:RUNNER_TEMP\Mochi.exe" -ArgumentList "--test-update" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Self-update failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: Mochi-windows
