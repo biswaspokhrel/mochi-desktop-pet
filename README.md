@@ -1,0 +1,75 @@
+# 🐱 Mochi, a desktop pet
+
+A tiny kitten that lives at the edges of your screen. It naps, chases butterflies, says kind things and reminds you to take care of yourself.
+
+![Mochi and its toys](docs/preview.png)
+
+## Features
+
+- Stays at the left and right edges, out of your way
+- Chases butterflies, yarn and fish
+- Meows, purrs, snores and sends sweet messages
+- Reminders to drink water, stretch and study, with snooze
+- Feed it, pat it and play with it
+- Focus mode: stays in the corner with no chatter or random noises
+- Starts automatically when you log in
+
+## Install on Windows
+
+No Python needed. Works on Windows 10 and 11 (64-bit).
+
+1. Open the **Releases** section of this GitHub page and download **`Mochi.exe`**.
+2. Move it somewhere permanent, such as `Documents`.
+3. Double-click it, and choose **Yes** if you want it to start when you log in.
+
+The app is not code-signed, so Windows may show "Windows protected your PC". If you trust this project, click **More info > Run anyway**.
+
+To uninstall, right-click Mochi, untick **Start when I log in**, choose **Quit**, then delete `Mochi.exe`. If you move the file, tick that option again.
+
+### Run from source instead
+
+Install [Python 3.10 or newer](https://www.python.org/downloads/) with **Add python.exe to PATH** ticked, click **Code > Download ZIP**, extract it, and double-click `install.bat`. Use `start.bat` to start it again and `uninstall.bat` to turn auto-start off.
+
+## How to use
+
+| Action | What happens |
+|---|---|
+| Click | Pat Mochi |
+| Drag | Move it; it settles on the nearest side |
+| Right-click | Feed, play, sleep, reminders, size, sounds, Focus mode, quit |
+
+The same menu is on the tray icon near the clock.
+
+### Reminders
+
+Choose **Add reminder...** in the menu, then enter:
+
+- a time such as `21:30` for a daily reminder, or
+- a number such as `30` to repeat every 30 minutes.
+
+Settings are saved in `.desktop_pet.json` in your user folder.
+
+## Customise
+
+Edit `desktop_pet.py`:
+
+- `SWEET`: what Mochi says
+- `TALK_EVERY`, `NOISE_EVERY`: how often it talks and makes noise
+- `SIZES`: the size options
+
+## Other systems
+
+The code also has Linux and macOS support:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python desktop_pet.py --install
+.venv/bin/python desktop_pet.py
+```
+
+Ubuntu also needs `sudo apt install python3-venv libxcb-cursor0`.
+
+## License
+
+[MIT](LICENSE)
