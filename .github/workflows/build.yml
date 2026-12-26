@@ -48,14 +48,26 @@ jobs:
         timeout-minutes: 3
         shell: pwsh
         run: |
-          Start-Process dist\Mochi.exe -ArgumentList "--install" -Wait
+          function Run-App($path, $argument) {
+            $p = Start-Process $path -ArgumentList $argument -WorkingDirectory C:\Windows\System32 -PassThru
+            $null = $p.Handle
+            $finished = $p.WaitForExit(60000)
+            Write-Host "$argument finished: $finished"
+            if (-not $finished -or $p.ExitCode -ne 0) {
+              Write-Host "----- mochi.log -----"
+              Get-Content "$HOME\mochi.log" | Write-Host
+              Get-Process Mochi -ErrorAction SilentlyContinue | Format-Table Id, MainWindowTitle | Out-String | Write-Host
+              Get-Process Mochi -ErrorAction SilentlyContinue | Stop-Process -Force
+              throw "$argument failed"
+            }
+          }
+          Run-App (Resolve-Path dist\Mochi.exe).Path "--install"
           $saved = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").DesktopPet
           Write-Host "Saved entry: $saved"
           $exe = $saved.Trim('"')
           if ($exe -ne (Resolve-Path dist\Mochi.exe).Path) { throw "Wrong path saved" }
-          $p = Start-Process $exe -ArgumentList "--self-test" -WorkingDirectory C:\Windows\System32 -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "App did not start" }
-          Start-Process $exe -ArgumentList "--uninstall" -Wait
+          Run-App $exe "--self-test"
+          Run-App $exe "--uninstall"
       - name: Check that the app can replace itself
         timeout-minutes: 3
         shell: pwsh

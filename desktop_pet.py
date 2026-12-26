@@ -19,6 +19,7 @@ import threading
 import time
 import traceback
 import hashlib
+import faulthandler
 import urllib.request
 import wave
 from datetime import datetime, timedelta
@@ -929,6 +930,22 @@ def set_autostart(enable):
     print("Autostart is ON." if enable else "Autostart is OFF.")
 
 
+def autostart_command(enable):
+    """Handle --install and --uninstall, writing any error or hang to the log."""
+    log(f"Auto-start command: {'install' if enable else 'uninstall'}")
+    with LOG_FILE.open("a", encoding="utf-8") as f:
+        # if still running after 30 seconds, record where it is stuck and stop
+        faulthandler.dump_traceback_later(30, exit=True, file=f)
+        try:
+            set_autostart(enable)
+            return 0
+        except Exception:
+            log_crash(*sys.exc_info())
+            return 1
+        finally:
+            faulthandler.cancel_dump_traceback_later()
+
+
 def autostart_enabled():
     if sys.platform == "win32":
         import winreg
@@ -1094,8 +1111,7 @@ def main():
     if "--test-update" in sys.argv:
         sys.exit(test_update())
     if "--install" in sys.argv or "--uninstall" in sys.argv:
-        set_autostart("--install" in sys.argv)
-        return
+        sys.exit(autostart_command("--install" in sys.argv))
     sys.excepthook = log_crash
     log(f"Starting from {sys.executable}")
     app = QApplication(sys.argv)
