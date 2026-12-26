@@ -900,9 +900,10 @@ def set_autostart(enable):
         pythonw = exe.with_name("pythonw.exe")   # runs without a black console window
         if not frozen and pythonw.exists():
             exe = pythonw
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                            r"Software\Microsoft\Windows\CurrentVersion\Run",
-                            0, winreg.KEY_SET_VALUE) as key:
+        # CreateKeyEx also works on accounts that have no startup list yet
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\CurrentVersion\Run",
+                                0, winreg.KEY_SET_VALUE) as key:
             if enable:
                 allow_in_startup_apps()
                 winreg.SetValueEx(key, "DesktopPet", 0, winreg.REG_SZ, f'"{exe}"' if frozen else f'"{exe}" "{script}"')
