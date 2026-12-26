@@ -27,11 +27,25 @@ jobs:
           Set-Content desktop_pet.py $code -Encoding utf8NoBOM
       - run: pyinstaller --onefile --windowed --name Mochi --icon docs/mochi.ico --version-file version_info.txt desktop_pet.py
       - name: Check that the app starts
+        timeout-minutes: 3
         shell: pwsh
         run: |
           $p = Start-Process dist\Mochi.exe -ArgumentList "--self-test" -Wait -PassThru
           if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Check that a normal launch stays open
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          Set-Content "$HOME\.desktop_pet.json" '{"asked_autostart": true}' -Encoding utf8NoBOM
+          Start-Process dist\Mochi.exe
+          Start-Sleep -Seconds 20
+          $log = Get-Content "$HOME\mochi.log" -Raw
+          Write-Host $log
+          $running = Get-Process Mochi -ErrorAction SilentlyContinue
+          $running | Stop-Process -Force
+          if (-not $running -or $log -notmatch "Mochi is on screen" -or $log -match "ERROR") { throw "Mochi did not start properly" }
       - name: Check that auto-start launches the app
+        timeout-minutes: 3
         shell: pwsh
         run: |
           Start-Process dist\Mochi.exe -ArgumentList "--install" -Wait
@@ -43,6 +57,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "App did not start" }
           Start-Process $exe -ArgumentList "--uninstall" -Wait
       - name: Check that the app can replace itself
+        timeout-minutes: 3
         shell: pwsh
         run: |
           Copy-Item dist\Mochi.exe "$env:RUNNER_TEMP\Mochi.exe"

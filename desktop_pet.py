@@ -1124,8 +1124,6 @@ def main():
         pet.data["asked_autostart"] = True
         pet.save()
 
-    log("Mochi is on screen.")
-
     if getattr(sys, "frozen", False) and VERSION != "dev":
         remove_old_version()
         pet.updater = Updater(pet)
@@ -1134,7 +1132,7 @@ def main():
         daily.timeout.connect(lambda: pet.updater.check())
         daily.start(24 * 60 * 60 * 1000)
 
-    icon(BW, BH)
+    icon = QPixmap(BW, BH)
     icon.fill(Qt.transparent)
     painter = QPainter(icon)
     paint_pet(painter, "idle", 1, 50)
@@ -1146,6 +1144,7 @@ def main():
     pet.build_menu(menu)
     tray.setContextMenu(menu)
     tray.show()
+    log("Mochi is on screen.")
 
     app.exec()
     pet.save()
