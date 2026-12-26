@@ -40,13 +40,13 @@ The downloaded `Mochi.exe` checks GitHub for a new release at startup and once a
 |---|---|
 | Click | Pat Mochi |
 | Drag | Move it; it settles on the nearest side |
-| Right-click | Feed, play, sleep, reminders, size, sounds, Focus mode, quit |
+| Right-click | Focus mode, feed, play, pat, nap, settings, update, quit |
 
-The same menu is on the tray icon near the clock.
+You can also open the menu from the tray icon near the clock.
 
 ### Reminders
 
-Choose **Add reminder...** in the menu, then enter:
+In the menu, open **Settings**, press **+**, then enter:
 
 - a time such as `21:30` for a daily reminder, or
 - a number such as `30` to repeat every 30 minutes.
