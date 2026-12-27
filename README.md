@@ -7,8 +7,9 @@ A tiny kitten that lives at the edges of your screen. It naps, chases butterflie
 ## Features
 
 - Stays at the left and right edges, out of your way
+- Dresses for your weather and for holidays
 - Chases butterflies, flowers, fish and cookies once a minute
-- Meows, purrs, snores and sends sweet messages
+- Meows, purrs, snores and chats: sweet messages, jokes, cat facts and silly thoughts
 - Reminders to drink water, stretch and study, with snooze
 - Feed it, pat it and play with it
 - Focus mode: stays in the corner with no chatter or random noises
@@ -29,6 +30,23 @@ To uninstall, right-click Mochi, untick **Start when I log in**, choose **Quit**
 ### Run from source instead
 
 Install [Python 3.10 or newer](https://www.python.org/downloads/) with **Add python.exe to PATH** ticked, click **Code > Download ZIP**, extract it, and double-click `install.bat`. Use `start.bat` to start it again and `uninstall.bat` to turn auto-start off.
+
+## Activities
+
+Left alone, Mochi walks, naps, grooms, chases toys and picks from playing with yarn, stretching, rolling over, loafing, peeking out of a box, dancing, reading and drinking milk. **Feed** him and he eats from his bowl. In Focus mode he stays in the corner, sleeping or reading.
+
+## Weather, seasons and festivals
+
+In **Settings**, press **Set city**. Mochi sends the city name to [Open-Meteo](https://open-meteo.com/) once, then asks for the weather at that place every 30 minutes. Leave the box empty to turn it off.
+
+Season and festival outfits follow your computer's date and work offline:
+
+- **Seasons:** flowers in spring, a sun hat in summer, a leaf in autumn and a beanie and scarf in winter.
+- **Festivals:** Dashain, Tihar, Holi, Teej, Nepali New Year, Christmas, New Year, Valentine's Day and Halloween.
+
+Nepali festival dates are built in for 2027 and 2028. Some are still expected dates, so check them against the official calendar.
+
+Weather data by Open-Meteo.com (CC BY 4.0).
 
 ## Updates
 
@@ -61,7 +79,7 @@ Open `mochi.log` in your user folder. A new `Starting from` line after you sign 
 
 Edit `desktop_pet.py`:
 
-- `SWEET`: what Mochi says
+- `SWEET`, `THOUGHTS`, `JOKES`, `FACTS`: what Mochi says
 - `TALK_EVERY`, `NOISE_EVERY`: how often it talks and makes noise
 - `SIZES`: the size options
 
