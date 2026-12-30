@@ -23,13 +23,24 @@ No Python needed. Works on Windows 10 and 11 (64-bit).
 2. Move it somewhere permanent, such as `Documents`.
 3. Double-click it, and choose **Yes** if you want it to start when you log in.
 
-The app is not code-signed, so Windows may show "Windows protected your PC". If you trust this project, click **More info > Run anyway**.
+The app is not code-signed, so Windows and Edge may warn you. Only continue if you trust this project:
+
+- **Edge says it "isn't commonly downloaded":** don't press Delete. Open the arrow beside Delete and choose **Keep anyway**.
+- **"Windows protected your PC":** click **More info > Run anyway**.
 
 To uninstall, right-click Mochi, untick **Start when I log in**, choose **Quit**, then delete `Mochi.exe`. If you move the file, tick that option again.
 
 ### Run from source instead
 
 Install [Python 3.10 or newer](https://www.python.org/downloads/) with **Add python.exe to PATH** ticked, click **Code > Download ZIP**, extract it, and double-click `install.bat`. Use `start.bat` to start it again and `uninstall.bat` to turn auto-start off.
+
+## Your name
+
+On first start Mochi asks what to call you, then uses it in sweet messages. Change it in **Settings**. The name is saved only on your computer. In Focus mode he stays quiet.
+
+## Real Madrid match day
+
+Turn on **Madrid match day** in Settings. Mochi checks ESPN's public fixture list every six hours and wears a white match shirt from 24 hours before kick-off until the game ends. While he is wearing it he juggles and dribbles a ball, waves a scarf, celebrates goals and says "Hala Madrid" in your computer's text-to-speech voice. He reminds you a day before, an hour before and at kick-off, with **Done** and **Snooze** buttons. Turn **Sounds** off to keep him quiet. **Preview** shows it all for two minutes on any day. A built-in list is the backup if ESPN can't be reached.
 
 ## Activities
 

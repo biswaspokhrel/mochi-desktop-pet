@@ -30,12 +30,13 @@ from pathlib import Path
 if sys.platform.startswith("linux") and os.environ.get("WAYLAND_DISPLAY"):
     os.environ["QT_QPA_PLATFORM"] = "xcb"
 
-from PySide6.QtCore import QByteArray, QLockFile, QPointF, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PySide6.QtCore import QByteArray, QLocale, QLockFile, QPointF, QRectF, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QAbstractButton, QFrame, QGraphicsDropShadowEffect, QLayout,
-                               QProgressBar, QScrollArea, QApplication, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox,
-                               QPushButton, QSystemTrayIcon, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QDialog, QFrame,
+                               QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLayout, QLineEdit,
+                               QMenu, QProgressBar, QPushButton, QScrollArea, QSystemTrayIcon,
+                               QVBoxLayout, QWidget)
 
 NAME = "Mochi"
 VERSION = "dev"   # the GitHub build replaces this with the release number
@@ -86,6 +87,29 @@ FACTS = [
     "Cat fact: every cat's nose print is different.",
     "Cat fact: our whiskers help us judge tight spaces.",
 ]
+
+
+LOVE = [   # said once Mochi knows your name
+    "I love you, {name}!",
+    "{name}, you're my favourite human.",
+    "I missed you, {name}. Even though you're right here.",
+    "{name}, come give me a head pat?",
+    "Psst, {name}... I'm proud of you.",
+    "You work so hard, {name}. I'll keep you company.",
+    "{name}, have some water. I care about you!",
+    "Slow blink for you, {name}. That means love.",
+    "I saved you the warm spot in my heart, {name}.",
+    "{name}, did you know you're wonderful?",
+    "Purr... {name}... purr...",
+    "Whatever today brings, I'm on your side, {name}.",
+    "{name}! Look at me! ...Okay, I just wanted to see you.",
+    "If I had one fish left, I'd share it with you, {name}.",
+]
+
+
+def clean_name(text):
+    """A short name that is safe to show in the speech bubble."""
+    return " ".join(text.replace("<", "").replace(">", "").replace("&", "and").split())[:20]
 
 
 def time_lines(hour):
@@ -345,6 +369,27 @@ def head(p, x, y, face="open", look=(0, 0), tilt=0.0, twitch=0.0, wear=(), aslee
     p.restore()
 
 
+def shirt(p, body, wear):
+    """A plain white match shirt with gold and purple trim (no club crest or sponsors)."""
+    if "madrid" not in wear:
+        return
+    r = body.boundingRect()
+    p.save()
+    p.setClipPath(body, Qt.IntersectClip)
+    p.fillRect(QRectF(r.left(), r.top(), r.width(), r.height() * 0.8), QColor("#ffffff"))
+    for x in (r.left(), r.right() - 9):
+        p.fillRect(QRectF(x, r.top(), 9, r.height() * 0.8), QColor("#5b3f8f"))
+    p.fillRect(QRectF(r.left(), r.top() + r.height() * 0.8 - 5, r.width(), 5), QColor("#e8b923"))
+    font = QFont()
+    font.setPixelSize(int(r.height() * 0.3))
+    font.setBold(True)
+    p.setFont(font)
+    p.setPen(QColor("#2b2b5e"))
+    p.drawText(QRectF(r.left(), r.top() + r.height() * 0.3, r.width(), r.height() * 0.45), Qt.AlignCenter, "7")
+    p.restore()
+    line(p, body, 2.6)
+
+
 def collar(p, x, y, wear):
     """A bell collar, swapped for a warm scarf in cold weather."""
     band = shape_path((x - 24, y), (x - 10, y + 9, x + 10, y + 9, x + 24, y), close=False)
@@ -401,6 +446,7 @@ def sit_cat(p, mood, frame, look, wear):
                       (52 - breath, 166, 64, 92 - breath, 100, 92 - breath))
     blob(p, body)
     dot(p, 100, 138, 21, 25, CREAM)
+    shirt(p, body, wear)
     for k in (-1, 1):
         if lifted:
             paw(p, 100 + k * 21, 165 + math.sin(frame / 4 + k) * 3, 11, 10)
@@ -452,6 +498,7 @@ def walk_cat(p, frame, wear):
     blob(p, body)
     for x in (66, 82, 98):
         stroke(p, (x, 106 - up), (x + 2, 116 - up), 5, SHADE)
+    shirt(p, body, wear)
     collar(p, 130, 118 - bob(0.05), wear)
     p.save()
     p.translate(134, 86 - bob(0.08) * 1.1)
@@ -484,6 +531,7 @@ def run_cat(p, frame, wear):
     blob(p, body)
     for x in (back + 6, back + 22, back + 38):
         stroke(p, (x, 107), (x + 3, 117), 5, SHADE)
+    shirt(p, body, wear)
     collar(p, front + 6, 122 - lag * 2, wear)
     p.save()
     p.translate(front + 14, 92 - lag * 3)
@@ -501,6 +549,7 @@ def sleep_cat(p, frame, wear):
     blob(p, body)
     for x in (58, 76, 94):
         stroke(p, (x, 91 - breath), (x - 4, 108 - breath), 5, SHADE)
+    shirt(p, body, wear)
     head(p, 126, 120 - breath * 0.5, "closed", (0, 0), 9, 0, wear, True)
     paw(p, 108, 160)
     paw(p, 146, 160)
@@ -536,11 +585,12 @@ def arm(p, shoulder, hand, rx=11, ry=10):
     paw(p, hand[0], hand[1], rx, ry)
 
 
-def body_sit(p, breath=0.0):
+def body_sit(p, wear=(), breath=0.0):
     q = shape_path((100, 92 - breath), (136, 92 - breath, 148, 166, 122, 166), (108, 168, 92, 168, 78, 166),
                    (52, 166, 64, 92 - breath, 100, 92 - breath))
     blob(p, q)
     dot(p, 100, 138, 21, 25, CREAM)
+    shirt(p, q, wear)
 
 
 def word(p, s, x, y, size, color, alpha=255):
@@ -562,7 +612,7 @@ def act_yarn(p, t, wear):
     swish(p, t, (108, 150), (160, 172), (178, 128), (166, 100), 9)
     p.save()
     p.translate(-16, 0)
-    body_sit(p)
+    body_sit(p, wear)
     paw(p, 83, 161)
     collar(p, 100, 108, wear)
     head(p, 100 + roll * 4, 72, "open", (roll, 0.8), osc(t, 1, 0.08) * 6, wear=wear)
@@ -589,6 +639,7 @@ def act_stretch(p, t, wear):
     body = shape_path((40, 118 - k * 12), (44, 90 - k * 22, 84, 96, 104, 112 + k * 12),
                       (130, 108 + k * 20, 154, 132 + k * 10, 138, 152), (104, 158, 48, 148, 40, 118 - k * 12))
     blob(p, body)
+    shirt(p, body, wear)
     head(p, 134, 96 + k * 20, "closed" if k > 0.6 else "open", (0.5, 0), k * -6, 0, turn=6, wear=wear)
     word(p, "mmm~", 150, 56 - ease(0.35, 0.8, t) * 12, 15, "#b07a50", 255 * ease(0.35, 0.5, t) * (1 - ease(0.66, 0.8, t)))
 
@@ -603,6 +654,7 @@ def act_belly(p, t, wear):
                       (86, 172, 34, 170, 36, 140))
     blob(p, body)
     dot(p, 84, 132, 34, 17, CREAM)
+    shirt(p, body, wear)
     for x, delay in ((100, 0.5), (118, 0.75)):
         foot = (x + osc(t, 2, delay) * 5, 104 + swell(t, 2, delay) * 5)
         leg(p, (x, 138), foot, False)
@@ -618,6 +670,7 @@ def act_loaf(p, t, wear):
     body = shape_path((46, 148), (40, 96 - breath * 2, 76, 94 - breath * 2, 100, 94 - breath * 2),
                       (130, 94 - breath * 2, 166, 100, 154, 148), (150, 170, 50, 170, 46, 148))
     blob(p, body)
+    shirt(p, body, wear)
     head(p, 100, 88 - breath * 1.5, "open" if 0.45 < t < 0.62 else "closed", (0, 0.3), osc(t) * 2.5, wear=wear)
     for x in (82, 118):
         paw(p, x, 162, 13, 7)
@@ -653,7 +706,7 @@ def act_dance(p, t, wear):
     p.save()
     p.translate(side * 7, -hop)
     swish(p, t, (126, 150), (170, 160), (182, 118), (166, 96), -18, 2)
-    body_sit(p)
+    body_sit(p, wear)
     for k in (-1, 1):
         paw(p, 100 + k * 17, 161 - ((1 + k * side) / 2) ** 2 * 5)
     collar(p, 100, 108, wear)
@@ -672,7 +725,7 @@ def act_study(p, t, wear):
     nod = swell(t, 2) * 1.5
     shadow(p, 100, 66)
     swish(p, t, (130, 152), (176, 166), (184, 130), (168, 112), 8)
-    body_sit(p)
+    body_sit(p, wear)
     head(p, 100, 70 + nod, "closed" if 0.48 < t < 0.51 else "open", (read * 0.9, 1), osc(t, 1, 0.1) * 2.5, wear=wear)
     for k in (-1, 1):   # round glasses
         line(p, oval_path(100 + k * 20, 75 + nod, 15.5, 16), 2.6, "#3d4a63")
@@ -694,6 +747,7 @@ def act_milk(p, t, wear):
     body = shape_path((48, 144), (44, 104, 84, 94, 112, 108), (140, 122, 140, 164, 112, 168),
                       (84, 170, 52, 170, 48, 144))
     blob(p, body)
+    shirt(p, body, wear)
     for x in (100, 126):
         paw(p, x, 162, 12, 8)
     head(p, 128, 108 + lap * 5, "closed", (0, 1), 8 + lap * 2, 0, turn=6, wear=wear)
@@ -712,7 +766,7 @@ def act_eat(p, t, wear):
     left = 1 - ease(0.28, 0.68, t)   # food still in the bowl
     shadow(p, 100, 66)
     swish(p, t, (128, 152), (178, 168), (186, 122), (166, 100), 11, 2)
-    body_sit(p)
+    body_sit(p, wear)
     collar(p, 100, 108, wear)
     face = "closed" if down > 0.6 else "happy" if t > 0.74 else "alert" if t < 0.14 else "open"
     head(p, 100, 71 + down * 25 + chew * 5, face, (0, ease(0.03, 0.14, t) * (1 - ease(0.74, 0.8, t))),
@@ -751,8 +805,110 @@ def act_eat(p, t, wear):
     word(p, "♥", 26, 84 - (t - 0.76) * 90, 16, "#ff5c7c", 255 * hearts)
 
 
+CLUB_COLOURS = ("#ffffff", "#e8b923", "#5b3f8f")
+
+
+def football(p, x, y, spin, r=14):
+    blob(p, oval_path(x, y, r, r), "#ffffff", 2.2)
+    p.save()
+    p.translate(x, y)
+    p.rotate(spin)
+    pentagon = [(math.cos(i * math.tau / 5) * r * 0.38, math.sin(i * math.tau / 5) * r * 0.38) for i in range(5)]
+    blob(p, shape_path(pentagon[0], *pentagon[1:]), "#2b2b36", 1)
+    for px, py in pentagon:
+        stroke(p, (px, py), (px * 2.3, py * 2.3), 1.6)
+    p.restore()
+
+
+def confetti(p, t, count=14):
+    for i in range(count):
+        u = (t * 2 + i * 0.37) % 1
+        color = QColor(("#e8b923", "#5b3f8f", "#ff6f7d")[i % 3])
+        color.setAlphaF(max(0.0, math.sin(u * math.pi)))
+        p.save()
+        p.translate(12 + (i * 53) % 178 + osc(u, 2) * 5, u * 150)
+        p.rotate(u * 360 + i * 40)
+        p.fillRect(QRectF(-4, -2, 8, 4), color)
+        p.restore()
+
+
+def act_juggle(p, t, wear):
+    """Keeping the ball up with his head."""
+    hop = (t * 4) % 1   # one bounce
+    nod = max(0.0, math.cos(hop * math.tau)) ** 4 * 6
+    shadow(p, 100, 60)
+    swish(p, t, (128, 152), (178, 168), (186, 124), (168, 100), 9, 2)
+    body_sit(p, wear)
+    for k in (-1, 1):
+        paw(p, 100 + k * 17, 161)
+    collar(p, 100, 108, wear)
+    head(p, 100, 82 + nod, "happy" if nod > 3 else "open", (0, -1), osc(t, 2) * 3, wear=wear)
+    football(p, 100 + osc(t, 2) * 5, 30 + nod - math.sin(hop * math.pi) * 24, t * 720)
+
+
+def act_dribble(p, t, wear):
+    """Tapping the ball away and waiting for it to roll back."""
+    away = swell(t, 2)
+    kick = max(0.0, math.cos(t * 2 * math.tau)) ** 6
+    x = 132 + away * 48
+    shadow(p, 90, 58)
+    swish(p, t, (58, 150), (20, 166), (14, 122), (32, 98), 9, 2)
+    p.save()
+    p.translate(-12, 0)
+    body_sit(p, wear)
+    paw(p, 83, 161)
+    collar(p, 100, 108, wear)
+    head(p, 100 + away * 5, 72, "open", (away * 0.6 + 0.4, 0.8), away * 6, wear=wear)
+    arm(p, (122, 138), (134 + kick * 14, 158 - kick * 8), 11, 9)
+    p.restore()
+    football(p, x, 154 - swell(t, 8) * 4 * away, x * 6)
+
+
+def act_chant(p, t, wear):
+    """Holding a scarf high and singing."""
+    bounce = osc(t, 4) ** 2 * 5
+    tilt = osc(t, 2) * 6
+    shadow(p, 100, 58)
+    swish(p, t, (128, 152), (178, 168), (188, 128), (176, 108), 9, 2)
+    body_sit(p, wear)
+    for k in (-1, 1):
+        paw(p, 100 + k * 17, 161)
+    left, right = (18, 58 - bounce - tilt * 0.8), (182, 58 - bounce + tilt * 0.8)
+    for k, hand in ((-1, left), (1, right)):   # arms go behind his head, so his face stays clear
+        arm(p, (100 + k * 26, 134), (hand[0], hand[1] + 6), 11, 10)
+    head(p, 100, 90 - bounce, "happy", (0, 0), tilt, wear=wear)
+    scarf = shape_path(left, (50, left[1] - 44 + osc(t, 4) * 5, 150, right[1] - 44 - osc(t, 4) * 5, *right), close=False)
+    for width, color in ((21, INK), (17, CLUB_COLOURS[0]), (7, CLUB_COLOURS[1]), (2.5, CLUB_COLOURS[2])):
+        line(p, scarf, width, color)
+    for hand in (left, right):
+        paw(p, hand[0], hand[1] + 3)
+    word(p, "HALA MADRID!", 36, 8 + osc(t, 4) * 2, 19, "#5b3f8f")
+
+
+def act_goal(p, t, wear):
+    """Jumping for joy under confetti."""
+    jump = math.sin(((t * 3) % 1) * math.pi) ** 2 * 20
+    shadow(p, 100, 58 - jump)
+    p.save()
+    p.translate(0, -jump)
+    swish(p, t, (128, 152), (178, 160), (190, 116), (172, 92), 14, 3)
+    body_sit(p, wear)
+    for k in (-1, 1):
+        paw(p, 100 + k * 20, 161 + jump * 0.25)
+        arm(p, (100 + k * 26, 132), (100 + k * 76, 90 - jump * 0.6), 11, 10)
+    collar(p, 100, 108, wear)
+    head(p, 100, 70, "happy", (0, 0), osc(t, 3) * 7, wear=wear)
+    p.restore()
+    confetti(p, t)
+    word(p, "GOOOL!", 68, 16, 21, "#c9971a", 255 * swell(t, 6, 0.5) * 0.5 + 127)
+
+
+MATCH_ACTS = {"juggle": act_juggle, "dribble": act_dribble, "chant": act_chant, "goal": act_goal}
+
+
 ACTIVITIES = {"yarn": act_yarn, "stretch": act_stretch, "belly": act_belly, "loaf": act_loaf,
               "box": act_box, "dance": act_dance, "study": act_study, "milk": act_milk}
+ALL_ACTS = {**ACTIVITIES, **MATCH_ACTS}
 ACT_FRAMES = 150   # one round of an activity, about five seconds
 EAT_FRAMES = 180
 
@@ -761,7 +917,7 @@ def paint_pet(p, mood, facing, frame, look=(0.0, 0.0), wear=()):
     """Draw the pet inside a BW x BH box. look is where the eyes point, -1 to 1."""
     p.setRenderHint(QPainter.Antialiasing)
     asleep = mood == "sleep"
-    acting = mood == "eat" or mood in ACTIVITIES   # for these, frame counts from the start
+    acting = mood == "eat" or mood in ALL_ACTS   # for these, frame counts from the start
     if acting:
         facing = 1   # never mirror the little words
     p.save()
@@ -779,7 +935,9 @@ def paint_pet(p, mood, facing, frame, look=(0.0, 0.0), wear=()):
         act_eat(p, min(0.999, frame / EAT_FRAMES), wear)
     elif acting:
         worn = set(wear) - {"shades"} if mood == "study" else wear   # he has reading glasses
-        ACTIVITIES[mood](p, frame % ACT_FRAMES / ACT_FRAMES, worn)
+        if mood in MATCH_ACTS:
+            worn = set(worn) | {"madrid"}
+        ALL_ACTS[mood](p, frame % ACT_FRAMES / ACT_FRAMES, worn)
     elif asleep:
         sleep_cat(p, frame, wear)
     elif mood == "walk":
@@ -845,6 +1003,8 @@ def paint_toy(p, kind, frame):
         p.setBrush(QColor("#5c3317"))
         for x, y in ((14, 15), (25, 13), (20, 23), (28, 24), (13, 26)):
             p.drawEllipse(QPointF(x, y), 2.5, 2.5)
+    elif kind == "ball":
+        football(p, 20, 20, frame * 9, 15)
     else:   # fish
         p.setPen(QPen(ink, 2))
         p.setBrush(QColor("#7fd1c7"))
@@ -1107,6 +1267,144 @@ def current_weather(place):
     return {"temp": now["temperature_2m"], "code": now["weather_code"], "day": bool(now["is_day"])}
 
 
+MADRID_ID = "86"
+MADRID_URL = "https://site.api.espn.com/apis/site/v2/sports/soccer/{}/teams/86/schedule?fixture=true"
+MADRID_CUPS = ("esp.1", "uefa.champions", "esp.copa_del_rey", "esp.super_cup")
+# Used when the live list can't be reached: (kick-off in UTC, opponent, time confirmed)
+BACKUP_MATCHES = [
+    ("2027-01-03T15:15Z", "Getafe", True), ("2027-01-06T20:00Z", "Europa", True),
+    ("2027-01-09T20:00Z", "Levante", False), ("2027-01-16T20:00Z", "Malaga", False),
+    ("2027-01-19T20:00Z", "LASK", True), ("2027-01-24T19:00Z", "Real Betis", False),
+    ("2027-01-27T20:00Z", "Shakhtar Donetsk", True), ("2027-01-31T19:00Z", "Rayo Vallecano", False),
+    ("2027-02-14T19:00Z", "Athletic Club", False), ("2027-02-21T19:00Z", "Sevilla", False),
+    ("2027-02-28T19:00Z", "Valencia", False), ("2027-03-07T19:00Z", "Villarreal", False),
+    ("2027-03-14T19:00Z", "Espanyol", False),
+]
+
+
+def parse_matches(reply):
+    """Pull (kick-off, opponent, time confirmed) out of ESPN's reply, skipping anything odd."""
+    found = []
+    for event in reply.get("events", []):
+        try:
+            game = event["competitions"][0]
+            other = next(c["team"] for c in game["competitors"] if str(c["team"]["id"]) != MADRID_ID)
+            when = event["date"]
+            kickoff(when)   # must be a readable date
+            found.append((when, other["displayName"], bool(game.get("timeValid", True))))
+        except (KeyError, IndexError, StopIteration, TypeError, ValueError):
+            continue
+    return found
+
+
+def kickoff(text):
+    """A UTC time such as 2027-01-03T15:15Z, in this computer's time zone."""
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone()
+
+
+def fetch_matches():
+    found, errors = [], []
+    for cup in MADRID_CUPS:
+        try:
+            found += parse_matches(fetch_json(MADRID_URL.format(cup)))
+        except Exception as e:
+            errors.append(e)
+    if not found:
+        raise errors[0] if errors else ValueError("No matches were listed")
+    return found
+
+
+def next_match(matches, now):
+    """The match being played or coming next, as (local time, opponent, confirmed)."""
+    later = [(kickoff(when), who, sure) for when, who, sure in matches]
+    later = [m for m in later if now <= m[0] + timedelta(hours=3)]
+    return min(later, default=None)
+
+
+def is_match_day(match, now):
+    """From 24 hours before kick-off until the final whistle."""
+    return bool(match) and match[0] - timedelta(hours=24) <= now <= match[0] + timedelta(hours=3)
+
+
+def match_text(match):
+    when, who, sure = match
+    time_text = when.strftime("%I:%M %p").lstrip("0") if sure else "time not set"
+    return f"{who}, {when:%a} {when.day} {when:%b}, {time_text}"
+
+
+def match_reminder(match, now):
+    """The reminder due for a match right now, as (stage, text), or None."""
+    when, who, sure = match
+    left = when - now
+    days = (when.date() - now.date()).days
+    day = "today" if days == 0 else "tomorrow" if days == 1 else f"on {when:%A}"
+    at = when.strftime("%I:%M %p").lstrip("0")
+    if sure and left <= timedelta():
+        return ("now", f"Kick-off! Real Madrid vs {who}. Hala Madrid!") if -left <= timedelta(minutes=15) else None
+    if sure and timedelta() < left <= timedelta(hours=1):
+        minutes = max(1, round(left.total_seconds() / 60))
+        return "soon", f"Real Madrid vs {who} starts in {minutes} min, at {at}!"
+    if timedelta() < left <= timedelta(hours=24):
+        return "day", f"Real Madrid play {who} {day}" + (f" at {at}." if sure else ", time not set yet.")
+    return None
+
+
+class Matches:
+    """Keeps the Real Madrid fixture list fresh without freezing the pet."""
+
+    def __init__(self, pet):
+        self.pet = pet
+        self.list = []
+        self.result = None
+        self.next_check = 0
+        self.timer = QTimer(pet)
+        self.timer.timeout.connect(self.poll)
+        self.timer.start(5000)
+
+    def upcoming(self, now=None):
+        now = now or datetime.now().astimezone()
+        return next_match(self.list or BACKUP_MATCHES, now)
+
+    def today(self, now=None):
+        now = now or datetime.now().astimezone()
+        match = self.upcoming(now)
+        return match if self.pet.data.get("madrid") and is_match_day(match, now) else None
+
+    def poll(self):
+        if not self.pet.data.get("madrid"):
+            return
+        if self.result is not None:
+            found, self.result = self.result, None
+            if found:
+                self.list = found
+        if time.time() >= self.next_check:
+            self.next_check = time.time() + 6 * 60 * 60
+
+            def work():
+                try:
+                    self.result = fetch_matches()
+                except Exception as e:
+                    log(f"Could not get the fixtures: {e!r}")
+                    self.result = []
+            threading.Thread(target=work, daemon=True).start()
+        self.check_reminder()
+
+    def check_reminder(self, now=None):
+        """A day before, an hour before and at kick-off; each only once, even after a restart."""
+        now = now or datetime.now().astimezone()
+        match = self.today(now)
+        due = match and match_reminder(match, now)
+        if not due:
+            return
+        key = f"{match[1]}|{match[0].date().isoformat()}|{due[0]}"
+        if self.pet.data.get("match_told") == key:
+            return
+        self.pet.data["match_told"] = key
+        self.pet.save()
+        self.pet.remind(due[1])   # stays until Done or Snooze, like any reminder
+        self.pet.chant()
+
+
 class Weather:
     """Checks the sky every 30 minutes, in the background. Silent when offline."""
 
@@ -1176,7 +1474,7 @@ def weather_lines(wear):
                        ("dashain", "Happy Dashain! Bless me with tika?"), ("tihar", "Happy Tihar! So many lights!"),
                        ("holi", "Happy Holi! Colours everywhere!"), ("teej", "Happy Teej! Do I look nice in red?"),
                        ("nepalinewyear", "Happy Nepali New Year!"), ("flowers", "Spring! I found flowers."),
-                       ("leaf", "A leaf landed on me!")):
+                       ("leaf", "A leaf landed on me!"), ("madrid", "Hala Madrid! Watch it with me?")):
         if item in wear:
             lines.append(text)
     return lines
@@ -1426,10 +1724,22 @@ class MenuCard(QWidget):
             sizes.append(button(name, "#ffffff" if chosen else "#f8ecdf", "#33302e", 28, 24, 7,
                                 text=letter, action=lambda n=name: self.choose_size(n)))
         self.body.addWidget(row(label("Size"), None, *sizes, spacing=2))
+        who = button("Change your name", "#f8ecdf", "#33302e", 96, 24, 7,
+                     text=d.get("name") or "Set name", action=self.then_close(pet.ask_name))
+        self.body.addWidget(row(label("Your name"), None, who))
         place = d.get("place")
         city = button("Weather city", "#f8ecdf", "#33302e", 96, 24, 7,
                       text=place["name"] if place else "Set city", action=self.then_close(pet.ask_city))
         self.body.addWidget(row(label("Weather"), None, city))
+        self.body.addWidget(row(label("Madrid match day"), None, Switch(bool(d.get("madrid")), pet.set_madrid)))
+        if d.get("madrid") and pet.matches and pet.matches.upcoming():
+            text = label("", 11, "#6b6560")
+            text.setText("Next: " + match_text(pet.matches.upcoming()))
+            text.setWordWrap(True)
+            self.body.addWidget(text)
+        test = button("Preview match day", "#f8ecdf", "#33302e", 96, 24, 7, text="Preview",
+                      action=self.then_close(pet.preview_match))
+        self.body.addWidget(row(label("Match day look"), None, test))
         self.body.addWidget(divider())
         add = button("Add reminder", "#f8ecdf", "#33302e", 28, 28, 8, "plus", size=14,
                      action=self.then_close(pet.add_reminder))
@@ -1476,6 +1786,83 @@ def pet_icon():
     return picture
 
 
+class MochiDialog(QDialog):
+    """A popup in Mochi's own colours, with Mochi on it."""
+
+    def __init__(self, title, message, yes="OK", no=None, field=None, face="idle"):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Dialog)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setWindowTitle(NAME)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        card = QFrame()
+        card.setObjectName("card")
+        card.setFixedWidth(310)
+        outer.addWidget(card)
+        card.setStyleSheet("""
+            #card { background: #fffaf4; border: 2px solid #f3cfa6; border-radius: 18px; }
+            QLabel { color: #33302e; font-size: 13px; }
+            QLabel#title { font-size: 16px; font-weight: bold; }
+            QLineEdit { background: white; color: #33302e; border: 2px solid #f3cfa6; border-radius: 10px;
+                        padding: 6px 9px; font-size: 13px; }
+            QLineEdit:focus { border-color: #ff9a4d; }
+            QPushButton { border: none; border-radius: 15px; min-height: 30px; padding: 0 18px;
+                          font-size: 13px; font-weight: bold; background: #f4e9de; color: #5c5049; }
+            QPushButton:hover { background: #ecdccb; }
+            QPushButton#yes { background: #ff6f7d; color: white; }
+            QPushButton#yes:hover { background: #f0566a; }
+        """)
+        body = QVBoxLayout(card)
+        body.setContentsMargins(20, 14, 20, 18)
+        body.setSpacing(9)
+
+        picture = QPixmap(BW, BH)
+        picture.fill(Qt.transparent)
+        painter = QPainter(picture)
+        paint_pet(painter, face, 1, 30)
+        painter.end()
+        for text, name in ((None, ""), (title, "title"), (message, "")):
+            item = QLabel(text or "")
+            item.setObjectName(name)
+            item.setAlignment(Qt.AlignCenter)
+            item.setWordWrap(True)
+            if text is None:
+                item.setPixmap(picture)
+            body.addWidget(item)
+
+        self.field = None
+        if field is not None:
+            self.field = QLineEdit()
+            self.field.setPlaceholderText(field)
+            body.addWidget(self.field)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        for text, name, action in ((no, "", self.reject), (yes, "yes", self.accept)):
+            if text:
+                b = QPushButton(text)
+                b.setObjectName(name)
+                b.setCursor(Qt.PointingHandCursor)
+                b.setDefault(name == "yes")
+                b.setAutoDefault(name == "yes")
+                b.clicked.connect(action)
+                buttons.addWidget(b)
+        buttons.addStretch()
+        body.addLayout(buttons)
+
+
+def ask(title, message, yes="Yes", no="No", face="happy"):
+    return MochiDialog(title, message, yes, no, face=face).exec() == QDialog.Accepted
+
+
+def ask_text(title, message, hint=""):
+    """Return (text, True), or ("", False) if cancelled."""
+    box = MochiDialog(title, message, "OK", "Cancel", field=hint)
+    box.field.setFocus()
+    ok = box.exec() == QDialog.Accepted
+    return (box.field.text() if ok else ""), ok
+
+
 class Pet(QWidget):
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
@@ -1486,7 +1873,10 @@ class Pet(QWidget):
         self.updater = None      # only the downloaded .exe updates itself
         self.menu_card = None
         self.lines = []          # things not yet said this round
+        self.love_lines = []
         self.weather = None      # started by main()
+        self.matches = None      # started by main()
+        self.voice, self.last_chant, self.preview_until = None, 0, 0
         self.data = load()
         self.apply_size()
         self.side = 1            # 1 = right edge, -1 = left edge
@@ -1533,7 +1923,33 @@ class Pet(QWidget):
         hour = datetime.now().hour
         part = "morning" if 5 <= hour < 12 else "afternoon" if 12 <= hour < 17 else "evening"
         self.noise("meow")
-        return f"Good {part}! {NAME} is here."
+        name = self.data.get("name")
+        return f"Good {part}, {name}! I love you." if name else f"Good {part}! {NAME} is here."
+
+    def love_line(self):
+        """A sweet line with your name in it, or None if Mochi doesn't know it."""
+        name = self.data.get("name")
+        if not name:
+            return None
+        if not self.love_lines:
+            self.love_lines = random.sample(LOVE, len(LOVE))
+        return self.love_lines.pop().format(name=name)
+
+    def set_name(self, text):
+        self.data["name"] = clean_name(text)
+        self.data["asked_name"] = True
+        self.love_lines = []
+        self.save()
+        if self.data["name"]:
+            self.react(f"Nice to meet you, {self.data['name']}! I love you.")
+
+    def ask_name(self):
+        text, ok = ask_text("Hi, I'm Mochi!", "What should I call you?", "Your name")
+        if ok:
+            self.set_name(text)
+        else:   # don't ask again; it can be set later in Settings
+            self.data["asked_name"] = True
+            self.save()
 
     def area(self):
         screen = QApplication.screenAt(self.geometry().center()) or QApplication.primaryScreen()
@@ -1582,15 +1998,20 @@ class Pet(QWidget):
                 random.uniform(a.top() + a.height() * 0.3, a.bottom() - H))
 
     def wearing(self):
-        return outfit(datetime.now(), self.weather.now if self.weather else None)
+        wear = outfit(datetime.now(), self.weather.now if self.weather else None)
+        if time.time() < self.preview_until or (self.matches and self.matches.today()):
+            wear.add("madrid")
+        return wear
 
     def ask_city(self):
-        name, ok = QInputDialog.getText(None, "Weather", "Your city (leave empty to turn off):")
+        name, ok = ask_text("Weather", "Which city are you in? Leave it empty to turn weather off.", "Kathmandu")
         if ok and self.weather:
             self.weather.set_city(name.strip())
 
     def next_line(self):
         """Something random to say, without repeating until all have been used."""
+        if self.data.get("name") and random.random() < 0.35:
+            return self.love_line()
         if random.random() < 0.15:
             return random.choice(time_lines(datetime.now().hour))
         topical = weather_lines(self.wearing())
@@ -1604,7 +2025,8 @@ class Pet(QWidget):
     def tick(self):
         now = time.time()
         if now - self.last_tick > 120:   # laptop woke up from sleep
-            self.say("Welcome back! I missed you.")
+            name = self.data.get("name")
+            self.say(f"Welcome back, {name}! I missed you." if name else "Welcome back! I missed you.")
             self.noise("meow")
         self.last_tick = now
         self.frame += 1
@@ -1680,6 +2102,8 @@ class Pet(QWidget):
 
     def start_chase(self, kind=None):
         self.path = []
+        if not kind and "madrid" in self.wearing():
+            kind = "ball"
         self.toy.kind = kind or random.choice([t for t in TOYS if t != self.toy.kind])
         self.toy_pos = list(self.side_spot())
         self.move_toy()
@@ -1700,7 +2124,7 @@ class Pet(QWidget):
 
     def catch_toy(self):
         words = {"butterfly": "Boop! Hello, butterfly.", "flower": "A flower! It's for you.",
-                 "fish": "Fishy! Nom nom.", "cookie": "Cookie! Crunch crunch."}
+                 "fish": "Fishy! Nom nom.", "ball": "Goal! Hala Madrid!", "cookie": "Cookie! Crunch crunch."}
         self.toy.hide()
         self.mood, self.state_until = "happy", time.time() + 3
         if not self.data["focus"]:
@@ -1733,8 +2157,12 @@ class Pet(QWidget):
             mood = "sad"
         lasts = random.uniform(5, 12)
         if mood == "activity":   # never the same one twice in a row
-            mood = random.choice([a for a in ACTIVITIES if a != self.last_activity])
+            match_day = "madrid" in self.wearing()
+            pool = MATCH_ACTS if match_day and random.random() < 0.75 else ACTIVITIES
+            mood = random.choice([a for a in pool if a != self.last_activity])
             self.last_activity, lasts = mood, 2 * ACT_FRAMES * 0.033
+            if mood in ("chant", "goal"):
+                self.chant()
         if mood == "walk":
             self.path, lasts = [self.side_spot()], 40
         elif mood == "run":   # zoomies: dash along the bottom to the other side
@@ -1856,8 +2284,52 @@ class Pet(QWidget):
 
     def pat(self):
         self.data["happiness"] = min(100, self.data["happiness"] + 3)
-        self.react("Purr~")
+        line = self.love_line() if random.random() < 0.4 else None
+        self.react(line or "Purr~")
         self.noise("purr")
+
+    def chant(self, force=False):
+        """Sing out in a high little voice, using the computer's own text-to-speech."""
+        if not self.data["sound"] or (self.data["focus"] and not force):
+            return
+        if not force and time.time() - self.last_chant < 150:
+            return
+        self.last_chant = time.time()
+        try:
+            from PySide6.QtTextToSpeech import QTextToSpeech
+            if self.voice is None:
+                self.voice = QTextToSpeech(self)
+                spanish = [l for l in self.voice.availableLocales() if l.language() == QLocale.Spanish]
+                if spanish:
+                    self.voice.setLocale(spanish[0])
+                self.voice.setPitch(0.8)
+                self.voice.setRate(0.1)
+            english = self.voice.locale().language() != QLocale.Spanish
+            self.voice.say("Ah la Madrid!" if english else "\u00a1Hala Madrid!")
+        except Exception as e:
+            log(f"Could not speak: {e!r}")
+            self.noise("chirp")
+
+    def preview_match(self):
+        """Dress up and celebrate for two minutes, whatever the date."""
+        self.preview_until = time.time() + 120
+        self.path = []
+        self.toy.hide()
+        self.mood, self.state_until = "chant", time.time() + 2 * ACT_FRAMES * 0.033
+        self.drawn_mood = None
+        self.say("Hala Madrid!", 6)
+        self.chant(force=True)
+
+    def set_madrid(self, on):
+        self.data["madrid"] = on
+        self.save()
+        if on and self.matches:
+            self.matches.next_check = 0
+            self.data.pop("match_told", None)
+            match = self.matches.upcoming()
+            if match:   # tell him straight away which game is next
+                self.say(f"Next game: {match_text(match)}. I'll remind you!", 10)
+            self.matches.poll()
 
     def set_sound(self, on):
         self.data["sound"] = on
@@ -1869,7 +2341,8 @@ class Pet(QWidget):
         self.drawn_mood = None   # feeding again starts a fresh bowl
         self.path = []
         self.toy.hide()
-        self.say("Yum! Thank you!", 4)
+        name = self.data.get("name")
+        self.say(f"Yum! Thank you, {name}!" if name else "Yum! Thank you!", 4)
         self.noise("chirp")
         self.save()
 
@@ -1888,12 +2361,11 @@ class Pet(QWidget):
         self.mood, self.state_until = "sleep", time.time() + 600
 
     def add_reminder(self):
-        text, ok = QInputDialog.getText(None, "New reminder", "Remind me to:")
+        text, ok = ask_text("New reminder", "What should I remind you about?", "Drink water")
         text = text.strip()
         if not ok or not text:
             return
-        when, ok = QInputDialog.getText(
-            None, "When?", "A time like 21:30 (daily), or a number of minutes like 30 (repeats):")
+        when, ok = ask_text("When?", "A time like 21:30 for daily, or minutes like 30 to repeat.", "21:30 or 30")
         if not ok:
             return
         when = when.strip()
@@ -1933,7 +2405,7 @@ class Pet(QWidget):
         p.translate(BW / 2, 122)   # squash around the feet
         p.scale(1 + settle * 0.6, 1 - settle)
         p.translate(-BW / 2, -122)
-        acting = mood == "eat" or mood in ACTIVITIES
+        acting = mood == "eat" or mood in ALL_ACTS
         frame = self.frame - self.mood_frame if acting else self.frame
         paint_pet(p, mood, self.facing, frame, self.look, self.wearing())
 
@@ -2098,14 +2570,52 @@ def latest_release():
     raise ValueError("The latest release has no Mochi.exe")
 
 
-def download(url, digest, target):
-    """Save the new app, and refuse it if it does not match GitHub's fingerprint."""
-    request = urllib.request.Request(url, headers={"User-Agent": "Mochi"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        data = response.read()
-    if not digest or hashlib.sha256(data).hexdigest() != digest:
-        raise ValueError("The download is incomplete or does not match")
-    target.write_bytes(data)
+def download(url, digest, target, progress=None, attempts=3):
+    """Save the new app in pieces, trying again if the connection drops.
+    It is refused unless it matches GitHub's fingerprint."""
+    for attempt in range(1, attempts + 1):
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "Mochi"})
+            check, got = hashlib.sha256(), 0
+            with urllib.request.urlopen(request, timeout=60) as response, open(target, "wb") as file:
+                total = int(getattr(response, "headers", {}).get("Content-Length") or 0)
+                while True:
+                    piece = response.read(256 * 1024)
+                    if not piece:
+                        break
+                    file.write(piece)
+                    check.update(piece)
+                    got += len(piece)
+                    if progress and total:
+                        progress(got * 100 // total)
+            if not digest or check.hexdigest() != digest:
+                raise ValueError("The download is incomplete or does not match")
+            return
+        except Exception as e:
+            log(f"Download attempt {attempt} failed: {e!r}")
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                pass
+            if attempt == attempts:
+                raise
+            time.sleep(2)
+
+
+def why(error):
+    """A short, plain reason for a failed update."""
+    text = str(getattr(error, "reason", error))
+    if "CERTIFICATE" in text.upper():
+        return "Windows could not verify the secure connection."
+    if isinstance(error, PermissionError):
+        return "Windows would not let me change the file. Antivirus or folder protection may be blocking it."
+    if isinstance(error, FileNotFoundError):
+        return "The new file disappeared. Antivirus may have removed it."
+    if "does not match" in text:
+        return "The download kept arriving incomplete."
+    if isinstance(error, OSError):
+        return "I could not reach GitHub. Check your internet."
+    return text[:120]
 
 
 def swap_in(new, current):
@@ -2142,6 +2652,7 @@ class Updater:
         self.result = None
         self.busy = False
         self.asked = False
+        self.percent = self.shown = 0
         self.timer = QTimer(pet)
         self.timer.timeout.connect(self.collect)
         self.timer.start(500)
@@ -2162,28 +2673,32 @@ class Updater:
 
     def collect(self):
         if not self.result:
+            if self.busy and self.percent >= self.shown + 10:
+                self.shown = self.percent
+                self.pet.say(f"Downloading my new version... {self.percent}%", 60)
             return
         (kind, value, error), self.result = self.result, None
         self.busy = False
         if error:
             log(f"Update {kind} failed: {error}")
             if kind == "install" or self.asked:
-                QMessageBox.warning(None, NAME, "Could not update. You can download it from\n"
-                                    f"https://github.com/{REPO}/releases/latest")
+                self.pet.say("The update didn't work.", 4)
+                if ask("Update didn't work", why(error), "Download it", "Close", face="sad"):
+                    QDesktopServices.openUrl(QUrl(f"https://github.com/{REPO}/releases/latest/download/Mochi.exe"))
         elif kind == "check":
             tag, url, digest = value
             if version_tuple(tag) <= version_tuple(VERSION):
                 if self.asked:
                     self.pet.say("I'm up to date!")
                 return
-            answer = QMessageBox.question(None, NAME, f"{NAME} {tag} is available. Update now?")
-            if answer == QMessageBox.Yes:
+            if ask("A new Mochi is here!", f"Version {tag} is ready. Update now?", "Update", "Later"):
                 self.pet.say("Downloading my new version...", 60)
+                self.percent = self.shown = 0
                 current = Path(sys.executable)
                 new = current.with_name(current.stem + ".new.exe")
 
                 def install():
-                    download(url, digest, new)
+                    download(url, digest, new, lambda n: setattr(self, "percent", n))
                     swap_in(new, current)
 
                 self.run("install", install)
@@ -2226,11 +2741,22 @@ def self_test():
             painter = QPainter(picture)
             paint_pet(painter, "idle", 1, 30, wear={name})
             painter.end()
+        from PySide6.QtTextToSpeech import QTextToSpeech   # must be packed into the app
+        if not QTextToSpeech.availableEngines():
+            print("No speech engine found")
+        for name in ("idle", "walk", "run", "sleep", *ALL_ACTS, "eat"):   # the match shirt
+            painter = QPainter(picture)
+            paint_pet(painter, name, 1, 40, wear={"madrid"})
+            painter.end()
         for name in (*ACTIVITIES, "eat"):   # and every activity
             for frame in (0, 40, 90, 140):
                 painter = QPainter(picture)
                 paint_pet(painter, name, -1, frame, wear={"christmas"})
                 painter.end()
+        box = MochiDialog("Title", "Message", "Yes", "No", field="hint", face="sad")
+        box.show()
+        app.processEvents()
+        box.close()
         pet.open_menu()
         app.processEvents()
         pet.menu_card.show_settings()
@@ -2247,6 +2773,14 @@ def self_test():
 def main():
     if "--self-test" in sys.argv:
         sys.exit(self_test())
+    if "--next-match" in sys.argv:   # check what the fixtures source returns
+        try:
+            matches, source = fetch_matches(), "live from ESPN"
+        except Exception as e:
+            matches, source = BACKUP_MATCHES, f"built-in backup, live list failed: {e!r}"
+        found = next_match(matches, datetime.now().astimezone())
+        print(f"{match_text(found) if found else 'No match found'}  ({source})")
+        sys.exit(0)
     if "--test-update" in sys.argv:
         sys.exit(test_update())
     if "--install" in sys.argv or "--uninstall" in sys.argv:
@@ -2255,6 +2789,7 @@ def main():
     log(f"Starting from {sys.executable}")
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    app.setWindowIcon(QIcon(pet_icon()))
 
     if "--after-update" in sys.argv:   # give the old version time to close
         for _ in range(60):
@@ -2274,8 +2809,7 @@ def main():
 
     # first run of the downloaded app: ask once about starting at login
     if getattr(sys, "frozen", False) and not pet.data.get("asked_autostart"):
-        answer = QMessageBox.question(None, NAME, f"Start {NAME} automatically when you log in?")
-        set_autostart(answer == QMessageBox.Yes)
+        set_autostart(ask("Hello!", f"Should {NAME} start when you log in?", "Yes, please", "Not now"))
         pet.data["asked_autostart"] = True
         pet.save()
 
@@ -2288,6 +2822,9 @@ def main():
         daily.start(24 * 60 * 60 * 1000)
 
     pet.weather = Weather(pet)
+    pet.matches = Matches(pet)
+    if not pet.data.get("asked_name"):
+        QTimer.singleShot(3000, pet.ask_name)
     tray = QSystemTrayIcon(QIcon(pet_icon()))
     tray.setToolTip(NAME)
     # Ubuntu's tray can only show a plain list, so it just opens the card
