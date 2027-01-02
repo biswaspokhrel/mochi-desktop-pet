@@ -40,7 +40,7 @@ On first start Mochi asks what to call you, then uses it in sweet messages. Chan
 
 ## Real Madrid match day
 
-Turn on **Madrid match day** in Settings. Mochi checks ESPN's public fixture list every six hours and wears a white match shirt from 24 hours before kick-off until the game ends. While he is wearing it he juggles and dribbles a ball, waves a scarf, celebrates goals and says "Hala Madrid" in your computer's text-to-speech voice. He reminds you a day before, an hour before and at kick-off, with **Done** and **Snooze** buttons. Turn **Sounds** off to keep him quiet. **Preview** shows it all for two minutes on any day. A built-in list is the backup if ESPN can't be reached.
+Turn on **Madrid match day** in Settings. Mochi checks ESPN's public fixture list every six hours and wears a white match shirt from 24 hours before kick-off until the game ends. The shirt carries number 10 with Mochi's own paw badge. While he is wearing it he juggles and dribbles a ball, waves a scarf, celebrates goals and cheers "Hala Madrid". He reminds you a day before, an hour before and at kick-off, with **Done** and **Snooze** buttons. Five minutes after the laptop is opened or woken, a match card shows the teams, competition, stadium, Nepal time and a live countdown (not in focus mode). Set the **Volume** slider in Settings, or turn **Sounds** off to keep him quiet. **Preview** shows the match day animations for two minutes on any day. A built-in list is the backup if ESPN can't be reached.
 
 ## Activities
 
@@ -106,6 +106,10 @@ python3 -m venv .venv
 ```
 
 Ubuntu also needs `sudo apt install python3-venv libxcb-cursor0`.
+
+## Sound credits
+
+The meows are CC0 recordings from freesound.org by peridactyloptrix and tuberatanka, taken from the [ESC-50](https://github.com/karolpiczak/ESC-50) collection. The cheer was made with the [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) speech model (Apache 2.0).
 
 ## License
 
